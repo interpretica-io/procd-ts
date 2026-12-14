@@ -1,0 +1,37 @@
+<?xml version="1.0" ?>
+<package version="1.0">
+    <description>OpenWrt procd/ujail robustness and security test suite</description>
+    <!-- @page procd-ts OpenWrt procd/ujail Test Suite
+          @objective Robustness and security regression suite for OpenWrt
+          procd's process jail (ujail). It compiles OCI seccomp profiles with
+          ujail's own generator and checks the filter, and it runs the real
+          ujail over an OCI bundle to check that bind mount flags survive.
+          Each audit carries a known-bad control, the unpatched build, so a
+          clean result proves that the audit can see the defect.
+          @par Test Groups:
+          - @ref procd-seccomp - seccomp filter generation, A/B control
+          - @ref procd-mounts - bind mount flags, A/B control
+    -->
+    <author mailto="maxim.menshikov@interpretica.io" />
+    <session track_conf="silent">
+        <prologue>
+            <script name="prologue">
+                <objective>
+                    Resolve the Test Agent and its RPC/job factory.
+                    @md
+                </objective>
+            </script>
+        </prologue>
+        <epilogue>
+            <script name="epilogue">
+                <objective>Finalize test execution. @md</objective>
+            </script>
+        </epilogue>
+        <run>
+            <package name="seccomp" />
+        </run>
+        <run>
+            <package name="mounts" />
+        </run>
+    </session>
+</package>

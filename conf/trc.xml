@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<trc_db unknown_exp_status="passed_ok">
+  <test name="procd-ts" type="package">
+    <objective>OpenWrt procd/ujail robustness and security test suite</objective>
+    <notes />
+    <iter result="PASSED">
+      <notes />
+      <test name="prologue" type="script">
+        <objective>Test suite prologue</objective>
+        <notes /><iter result="PASSED"><notes /></iter>
+      </test>
+      <test name="seccomp" type="package">
+        <objective>Seccomp filter generation under abuse</objective>
+        <notes />
+        <iter result="PASSED">
+          <notes />
+          <test name="prologue" type="script">
+            <objective>Seccomp group prologue</objective>
+            <notes /><iter result="PASSED"><notes /></iter>
+          </test>
+          <test name="filter_gen" type="script">
+            <objective>Compile an OCI seccomp profile with ujail's generator (A/B)</objective>
+            <notes />
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="scenario">bypass_args</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="scenario">assert_abort</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="scenario">no_action</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="scenario">default_only</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="scenario">known_name</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="scenario">known_name</arg><notes /></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="scenario">bypass_args</arg>
+              <notes />
+              <results><result value="FAILED">
+                <verdict>an arch-unknown seccomp rule let a denied syscall run, bypassing the profile</verdict>
+              </result></results>
+            </iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="scenario">assert_abort</arg>
+              <notes />
+              <results><result value="FAILED">
+                <verdict>the seccomp generator aborted on an arch-unknown rule without arguments</verdict>
+              </result></results>
+            </iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="scenario">no_action</arg>
+              <notes />
+              <results><result value="FAILED">
+                <verdict>the seccomp generator crashed on a rule without an action</verdict>
+              </result></results>
+            </iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="scenario">default_only</arg>
+              <notes />
+              <results><result value="FAILED">
+                <verdict>the seccomp generator rejected a valid default-only profile</verdict>
+              </result></results>
+            </iter>
+          </test>
+          <test name="epilogue" type="script">
+            <objective>Seccomp group epilogue</objective>
+            <notes /><iter result="PASSED"><notes /></iter>
+          </test>
+        </iter>
+      </test>
+      <test name="mounts" type="package">
+        <objective>Bind mount flags under ujail</objective>
+        <notes />
+        <iter result="PASSED">
+          <notes />
+          <test name="prologue" type="script">
+            <objective>Mounts group prologue</objective>
+            <notes /><iter result="PASSED"><notes /></iter>
+          </test>
+          <test name="bind_flags" type="script">
+            <objective>Run ujail over an OCI bundle and check the bind flags (A/B)</objective>
+            <notes />
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="mcase">flags_last</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="mcase">flags_first</arg><notes /></iter>
+            <iter result="PASSED"><arg name="build">vuln</arg><arg name="mcase">flags_first</arg><notes /></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="mcase">flags_last</arg>
+              <notes />
+              <results><result value="FAILED">
+                <verdict>the bind option dropped the requested read-only flag; the container wrote into the host directory</verdict>
+              </result></results>
+            </iter>
+          </test>
+          <test name="epilogue" type="script">
+            <objective>Mounts group epilogue</objective>
+            <notes /><iter result="PASSED"><notes /></iter>
+          </test>
+        </iter>
+      </test>
+      <test name="epilogue" type="script">
+        <objective>Test suite epilogue</objective>
+        <notes /><iter result="PASSED"><notes /></iter>
+      </test>
+    </iter>
+  </test>
+</trc_db>

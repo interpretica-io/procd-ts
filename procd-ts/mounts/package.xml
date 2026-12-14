@@ -1,0 +1,51 @@
+<?xml version="1.0" ?>
+<package version="1.0">
+    <description>ujail bind mount flags, A/B against the unpatched build</description>
+    <!-- @page procd-mounts Bind mount flags
+          @objective Run the real ujail over an OCI bundle and check that a
+          bind mount keeps the read-only, nosuid, nodev and noexec flags
+          requested before the bind option. The container tries to write into
+          a host directory that the options asked to be read-only. Run the
+          same on the unpatched build, the known-bad control.
+          @par Test Parameters:
+          | Parameter | Values | Description |
+          |===========|========|=============|
+          | build     | fixed / vuln | Patched parser, or known-bad control |
+          | mcase     | flags_last / flags_first | Options before or after bind |
+          @par Expected Results:
+          - build=fixed: both cases pass;
+          - build=vuln: flags_last fails (expected), flags_first passes.
+    -->
+    <author mailto="maxim.menshikov@interpretica.io" />
+    <session track_conf="silent">
+        <prologue>
+            <script name="prologue">
+                <objective>Check the ujail builds, ubus and sudo. @md</objective>
+            </script>
+        </prologue>
+        <epilogue>
+            <script name="epilogue">
+                <objective>Finish the mounts group. @md</objective>
+            </script>
+        </epilogue>
+        <!-- @page procd-mounts-bind_flags Bind flags
+              @objective Run ujail over a bundle and check the bind flags. -->
+        <run name="bind_flags">
+            <script name="bind_flags">
+                <objective>
+                    Run ujail over an OCI bundle and check that a bind mount
+                    keeps the flags set before the bind option.
+                    @md
+                </objective>
+            </script>
+            <arg name="build">
+                <value>fixed</value>
+                <value>vuln</value>
+            </arg>
+            <arg name="mcase">
+                <value>flags_last</value>
+                <value>flags_first</value>
+            </arg>
+        </run>
+    </session>
+</package>

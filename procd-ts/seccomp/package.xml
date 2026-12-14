@@ -1,0 +1,55 @@
+<?xml version="1.0" ?>
+<package version="1.0">
+    <description>ujail seccomp filter generation, A/B against the unpatched build</description>
+    <!-- @page procd-seccomp Seccomp filter generation
+          @objective Compile OCI seccomp profiles with ujail's own generator
+          (jail/seccomp-oci.c) and check the filter it produces. Each scenario
+          names a way the generator can go wrong on a profile that an image or
+          a service can supply. Run the same on the unpatched build, the
+          known-bad control.
+          @par Test Parameters:
+          | Parameter | Values | Description |
+          |===========|========|=============|
+          | build     | fixed / vuln | Patched generator, or known-bad control |
+          | scenario  | bypass_args, assert_abort, no_action, default_only, known_name | Profile under test |
+          @par Expected Results:
+          - build=fixed: every scenario passes;
+          - build=vuln: bypass_args, assert_abort, no_action and default_only
+            fail (expected), known_name passes.
+    -->
+    <author mailto="maxim.menshikov@interpretica.io" />
+    <session track_conf="silent">
+        <prologue>
+            <script name="prologue">
+                <objective>Check the seccomp probe harness for both builds. @md</objective>
+            </script>
+        </prologue>
+        <epilogue>
+            <script name="epilogue">
+                <objective>Finish the seccomp group. @md</objective>
+            </script>
+        </epilogue>
+        <!-- @page procd-seccomp-filter_gen Filter generation
+              @objective Compile one profile and check the filter. -->
+        <run name="filter_gen">
+            <script name="filter_gen">
+                <objective>
+                    Compile one OCI seccomp profile with ujail's generator and
+                    check the filter it produces.
+                    @md
+                </objective>
+            </script>
+            <arg name="build">
+                <value>fixed</value>
+                <value>vuln</value>
+            </arg>
+            <arg name="scenario">
+                <value>bypass_args</value>
+                <value>assert_abort</value>
+                <value>no_action</value>
+                <value>default_only</value>
+                <value>known_name</value>
+            </arg>
+        </run>
+    </session>
+</package>

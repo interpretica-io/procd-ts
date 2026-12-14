@@ -1,0 +1,25 @@
+/**
+@mainpage OpenWrt procd/ujail robustness and security test suite
+
+@section procd_ts_intro Introduction
+
+procd-ts is a Test Environment suite for OpenWrt procd's process jail (ujail).
+It compiles OCI seccomp profiles with ujail's own filter generator
+(jail/seccomp-oci.c) and checks the filter the generator produces, and it runs
+the real ujail over an OCI bundle to check that bind mount flags survive the
+option parser. Every audit has a known-bad control, the unpatched build.
+
+@section procd_ts_groups Test Groups
+
+- @ref procd-seccomp - compile OCI seccomp profiles with ujail's generator and
+  check the filter. Scenarios cover an arch-unknown rule that bypasses the
+  profile, an arch-unknown rule that aborts the generator, a rule without an
+  action, and a default-only profile. Run on the patched and the unpatched
+  build.
+- @ref procd-mounts - run the real ujail over an OCI bundle and check that a
+  bind mount keeps the read-only, nosuid, nodev and noexec flags set before
+  the bind option.
+
+@author Maxim Menshikov
+@copyright Copyright (C) 2025-2026 Interpretica Unipessoal Lda
+*/
