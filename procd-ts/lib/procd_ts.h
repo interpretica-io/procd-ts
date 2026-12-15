@@ -1,12 +1,12 @@
 /** @file
  * @brief procd-ts shared helpers
  *
- * Engine-side helpers shared by every procd-ts group. A test is a pure TE
- * orchestrator: it runs a harness script on the (localhost) lab host. The
- * script drives a sanitiser-instrumented OpenWrt ujail or its seccomp and mount
- * parsers, and prints key=value
- * results. The test parses them, asserts on them, and turns the numbers into
- * native TE MI line-graphs.
+ * Helpers shared by every procd-ts group. A test is a pure TE orchestrator:
+ * the Tester runs it on the agent, and it drives a harness script through
+ * tapi_job (the agent acts, the test only drives). The script runs a
+ * sanitiser-instrumented OpenWrt ujail or its seccomp and mount parsers and
+ * prints key=value results. The test parses them, asserts on them, and turns
+ * the numbers into native TE MI line-graphs.
  *
  * Copyright (C) 2025-2026 Interpretica Unipessoal Lda
  * @author Maxim Menshikov <maxim.menshikov@interpretica.io>

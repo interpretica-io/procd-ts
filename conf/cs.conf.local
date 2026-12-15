@@ -60,3 +60,9 @@
 - set:
     - oid: "/local:/rpcserver_force_restart:"
       value: "1"
+# Make the agent run the RPC provider binary (ta_rpcs), which carries the
+# ta_job / rpcs_job RPC implementations. Without this the base `ta` binary
+# holds only weak "unsupported" stubs and every job_* RPC fails.
+- set:
+    - oid: "/agent:${TE_IUT_TA_NAME}/rpcprovider:"
+      value: "${TA_RPCPROVIDER}"

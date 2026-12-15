@@ -1,5 +1,11 @@
 /** @file
- * @brief procd-ts shared helpers (engine-side exec for the localhost suite)
+ * @brief procd-ts shared helpers
+ *
+ * A test is a pure TE orchestrator: the Tester runs it on the agent, and it
+ * drives the harness scripts through tapi_job (the agent acts, the test only
+ * drives). The scripts run a sanitiser-instrumented ujail and its seccomp and
+ * mount parsers and print key=value results, which the test parses, asserts
+ * on, and turns into native TE MI line-graphs.
  *
  * Copyright (C) 2025-2026 Interpretica Unipessoal Lda
  * @author Maxim Menshikov <maxim.menshikov@interpretica.io>
@@ -14,9 +20,9 @@
 #include "rcf_api.h"
 #include "tapi_job.h"
 #include "tapi_job_factory_rpc.h"
-#include <unistd.h>
-#include <sys/wait.h>
-#include <errno.h>
+
+/* ujail + ubus bring-up and a seccomp campaign can take a while. */
+#define PROCD_TS_DEFAULT_TIMEOUT_MS 120000
 
 static const char *
 build_dir(void)
@@ -93,65 +99,87 @@ procd_ts_env(const procd_ts_ctx *ctx, char *buf, size_t size,
     env[1] = NULL;
 }
 
+/* Drain a readable filter into @p output after the job has terminated. */
+static void
+drain_filter(tapi_job_channel_t *filter, te_string *output)
+{
+    tapi_job_buffer_t buf = TAPI_JOB_BUFFER_INIT;
+
+    /*
+     * Drain every queued message. Do not stop on buf.eos: TE may deliver the
+     * end-of-stream marker before all buffered lines are received. The caller
+     * uses this only after the job has exited, so an empty receive
+     * (TE_ETIMEDOUT) reliably means the channel is drained.
+     */
+    while (true)
+    {
+        te_errno rc = tapi_job_receive(TAPI_JOB_CHANNEL_SET(filter), 1000,
+                                       &buf);
+        if (rc != 0)
+            break;
+        if (buf.data.len > 0)
+            te_string_append(output, "%s\n", buf.data.ptr);
+        te_string_reset(&buf.data);
+    }
+    te_string_free(&buf.data);
+}
+
 te_errno
 procd_ts_run_wait(procd_ts_ctx *ctx, const char *const argv[],
                    const char *const env[], int timeout_ms, int *exit_code,
                    te_string *output)
 {
-    int   pipefd[2];
-    pid_t pid;
-    (void)ctx;          /* localhost suite: engine host == agent host     */
-    (void)timeout_ms;   /* harnesses are finite (corpus replay)           */
-    if (pipe(pipefd) != 0)
+    tapi_job_t         *job = NULL;
+    tapi_job_channel_t *out_chan = NULL;
+    tapi_job_channel_t *err_chan = NULL;
+    tapi_job_channel_t *filter = NULL;
+    tapi_job_status_t   status;
+    te_errno            rc;
+
+    if (timeout_ms < 0)
+        timeout_ms = PROCD_TS_DEFAULT_TIMEOUT_MS;
+
+    rc = tapi_job_simple_create(ctx->factory, &(tapi_job_simple_desc_t){
+            .program    = argv[0],
+            .argv       = (const char **)argv,
+            .env        = (const char **)env,
+            .job_loc    = &job,
+            .stdout_loc = &out_chan,
+            .stderr_loc = &err_chan,
+            .filters = TAPI_JOB_SIMPLE_FILTERS(
+                {.use_stdout = true, .use_stderr = true, .readable = true,
+                 .log_level = TE_LL_RING, .re = ".*", .extract = 0,
+                 .filter_var = &filter}),
+        });
+    if (rc != 0)
     {
-        ERROR("pipe() failed: %s", strerror(errno));
-        return TE_RC(TE_TAPI, TE_EFAIL);
+        ERROR("tapi_job_simple_create(%s) failed: %r", argv[0], rc);
+        return rc;
     }
-    pid = fork();
-    if (pid < 0)
+
+    rc = tapi_job_start(job);
+    if (rc != 0)
     {
-        ERROR("fork() failed: %s", strerror(errno));
-        close(pipefd[0]);
-        close(pipefd[1]);
-        return TE_RC(TE_TAPI, TE_EFAIL);
+        ERROR("tapi_job_start(%s) failed: %r", argv[0], rc);
+        tapi_job_destroy(job, -1);
+        return rc;
     }
-    if (pid == 0)
+
+    rc = tapi_job_wait(job, timeout_ms, &status);
+    if (rc != 0)
     {
-        size_t i;
-        close(pipefd[0]);
-        dup2(pipefd[1], STDOUT_FILENO);
-        dup2(pipefd[1], STDERR_FILENO);
-        close(pipefd[1]);
-        if (env != NULL)
-        {
-            for (i = 0; env[i] != NULL; i++)
-                putenv(strdup(env[i]));
-        }
-        execv(argv[0], (char *const *)argv);
-        _exit(127);
+        ERROR("tapi_job_wait(%s) failed: %r", argv[0], rc);
+        tapi_job_destroy(job, -1);
+        return rc;
     }
-    close(pipefd[1]);
-    {
-        char    rbuf[4096];
-        ssize_t n;
-        while ((n = read(pipefd[0], rbuf, sizeof(rbuf))) > 0)
-        {
-            if (output != NULL)
-                te_string_append(output, "%.*s", (int)n, rbuf);
-        }
-    }
-    close(pipefd[0]);
-    {
-        int   status = 0;
-        pid_t w = waitpid(pid, &status, 0);
-        if (w < 0)
-        {
-            ERROR("waitpid() failed: %s", strerror(errno));
-            return TE_RC(TE_TAPI, TE_EFAIL);
-        }
-        if (exit_code != NULL)
-            *exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
-    }
+
+    if (output != NULL)
+        drain_filter(filter, output);
+
+    if (exit_code != NULL)
+        *exit_code = (status.type == TAPI_JOB_STATUS_EXITED) ? status.value : -1;
+
+    tapi_job_destroy(job, -1);
     return 0;
 }
 
@@ -174,6 +202,36 @@ procd_ts_chart_point(const char *tool, te_mi_meas_type type, const char *name,
                                TE_MI_MEAS_VIEW_LINE_GRAPH, name,
                                TE_MI_GRAPH_AXIS_Y, type, name);
     te_mi_logger_destroy(logger);
+}
+
+/*
+ * Forward the suite's configuration to the job's environment, so the script
+ * sees it whatever the agent inherited. Each present variable becomes one
+ * "KEY=VALUE" entry; the vector and its strings are static (one job runs at a
+ * time in a test).
+ */
+static const char **
+build_env(void)
+{
+    static const char *const keys[] = {
+        "PROCD_TS_BUILD", "PROCD_TS_LIVE", "PROCD_TS_HARNESS",
+        "PROCD_TS_WORK", "HOME", "PATH",
+    };
+    static char        store[6][512];
+    static const char *env[TE_ARRAY_LEN(keys) + 1];
+    size_t             i, n = 0;
+
+    for (i = 0; i < TE_ARRAY_LEN(keys); i++)
+    {
+        const char *v = getenv(keys[i]);
+        if (v == NULL || v[0] == '\0')
+            continue;
+        te_snprintf(store[n], sizeof(store[n]), "%s=%s", keys[i], v);
+        env[n] = store[n];
+        n++;
+    }
+    env[n] = NULL;
+    return env;
 }
 
 te_errno
@@ -200,7 +258,7 @@ procd_ts_run_case(procd_ts_ctx *ctx, const char *script, const char *arg1,
     argv[n] = NULL;
 
     RING("procd-ts: %s %s %s", path, arg1 ?: "", arg2 ?: "");
-    return procd_ts_run_wait(ctx, argv, NULL, -1, exit_code, output);
+    return procd_ts_run_wait(ctx, argv, build_env(), -1, exit_code, output);
 }
 
 static const char *
