@@ -31,6 +31,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <linux/filter.h>
@@ -187,6 +188,10 @@ probe_child(parse_fn parse, const char *scenario, int report_fd)
     int                p[2];
     int                st;
     pid_t              pid;
+
+    /* a crash here is expected: do not dump the core of the RPC server */
+    setrlimit(RLIMIT_CORE, &(struct rlimit){ 0, 0 });
+    prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
 
     build_profile(&b, scenario);
     prog = parse(b.head, NULL); /* may abort or crash on the unpatched build */
