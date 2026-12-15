@@ -4,14 +4,15 @@
 #
 #   build-live.sh <procd-src> [prefix] [out]
 #
-#   procd-src  a procd checkout on branch fix/seccomp-rule-without-known-syscall
+#   procd-src  a procd checkout whose HEAD holds every fix under test
 #   prefix     libubox/ubus/json-c install prefix
 #              (default $HOME/aob/netifd-live/prefix)
 #   out        where the binaries go
 #              (default $HOME/aob/procd-ts/live)
 #
-# "vuln" is the series base (HEAD~3), "fixed" is HEAD. The harness links the
-# matching jail/seccomp-oci.c, so the probe runs the real generator.
+# "vuln" is the merge base of HEAD with master (PROCD_TS_BASE_REF to change
+# it), "fixed" is HEAD. The probe links the matching jail/seccomp-oci.c, so it
+# runs the real generator.
 set -e
 
 SRC="${1:?usage: build-live.sh <procd-src> [prefix] [out]}"
@@ -20,7 +21,8 @@ OUT="${3:-$HOME/aob/procd-ts/live}"
 
 SRC="$(cd "$SRC" && pwd -P)"
 mkdir -p "$OUT"
-BASE="$(git -C "$SRC" rev-parse HEAD~3)"
+# vuln is the upstream base of the fix branch, fixed is its head
+BASE="$(git -C "$SRC" merge-base HEAD "${PROCD_TS_BASE_REF:-master}")"
 HEAD="$(git -C "$SRC" rev-parse HEAD)"
 
 build_ujail() {

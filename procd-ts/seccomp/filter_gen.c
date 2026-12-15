@@ -38,6 +38,11 @@ main(int argc, char **argv)
     const char   *scenario;
     procd_ts_ctx  ctx = {.factory = NULL};
     te_string     out = TE_STRING_INIT;
+    const char   *probe_env[] = {
+        "ASAN_OPTIONS=abort_on_error=1:detect_leaks=0:print_summary=0",
+        "UBSAN_OPTIONS=halt_on_error=1", NULL };
+    char          binname[32];
+    char          probe[384];
     char          arch[16] = "";
     char          parse[16] = "";
     int           code = -1;
@@ -56,9 +61,11 @@ main(int argc, char **argv)
     CHECK_RC(procd_ts_ctx_init(&ctx));
 
     TEST_STEP("Compile the '%s' profile with the %s generator", scenario, build);
-    CHECK_RC(procd_ts_run_case(&ctx, "seccomp-case.sh", build, scenario,
-                               &code, &out));
-    RING("harness output:\n%s", out.ptr);
+    TE_SPRINTF(binname, "seccomp_probe.%s", build);
+    procd_ts_bin(&ctx, binname, probe, sizeof(probe));
+    CHECK_RC(procd_ts_run_wait(&ctx, (const char *[]){ probe, scenario, NULL },
+                               probe_env, -1, &code, &out));
+    RING("probe exit code %d, output:\n%s", code, out.ptr);
 
     (void)procd_ts_kv_str(out.ptr, "arch", arch, sizeof(arch));
     (void)procd_ts_kv_int(out.ptr, "unsupported", &unsupported);

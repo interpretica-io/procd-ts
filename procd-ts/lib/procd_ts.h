@@ -2,11 +2,10 @@
  * @brief procd-ts shared helpers
  *
  * Helpers shared by every procd-ts group. A test is a pure TE orchestrator:
- * the Tester runs it on the agent, and it drives a harness script through
- * tapi_job (the agent acts, the test only drives). The script runs a
- * sanitiser-instrumented OpenWrt ujail or its seccomp and mount parsers and
- * prints key=value results. The test parses them, asserts on them, and turns
- * the numbers into native TE MI line-graphs.
+ * every action on the target goes through the Test Agent. Directories,
+ * symlinks and file checks are RPC calls, the OCI config is written with
+ * tapi_file, and ubusd, ujail, ubus and the seccomp probe run as tapi_job
+ * jobs.
  *
  * Copyright (C) 2025-2026 Interpretica Unipessoal Lda
  * @author Maxim Menshikov <maxim.menshikov@interpretica.io>
@@ -27,8 +26,20 @@ typedef struct procd_ts_ctx {
     char                 ta[RCF_MAX_NAME];  /**< resolved Test Agent name       */
     rcf_rpc_server      *rpcs;              /**< RPC server on the agent        */
     tapi_job_factory_t  *factory;           /**< job factory over @c rpcs       */
-    char                 build[256];        /**< dir with the fuzzer binaries   */
+    char                 build[256];        /**< dir with the ujail builds      */
+    char                 ld_env[320];       /**< LD_LIBRARY_PATH for ubus tools */
+    tapi_job_t          *ubusd;             /**< ubusd started by the test      */
 } procd_ts_ctx;
+
+/** ubus socket that ujail connects to (the compiled-in default). */
+#define PROCD_TS_UBUS_SOCK "/var/run/ubus/ubus.sock"
+
+/** An OCI bundle on the agent. */
+typedef struct procd_ts_bundle {
+    char work[256];    /**< scratch directory of the test       */
+    char dir[320];     /**< bundle directory (holds config.json) */
+    char rootfs[384];  /**< container root                       */
+} procd_ts_bundle;
 /** Resolve the localhost Test Agent, create an RPC server and a job factory. */
 extern te_errno procd_ts_ctx_init(procd_ts_ctx *ctx);
 /** Release the RPC server and job factory. */
@@ -62,13 +73,44 @@ extern void procd_ts_chart_point(const char *tool, te_mi_meas_type type,
                                   double value,
                                   te_mi_meas_multiplier multiplier);
 /**
- * Run harness script @p script (a file in the harness directory, taken from
- * PROCD_TS_HARNESS, default $HOME/aob/procd-ts/harness) with up to two
- * arguments (NULL to omit) and collect its key=value output.
+ * Run a program on the agent to completion with the ubus library path in
+ * its environment. The arguments after @p output are the argv strings,
+ * ended by NULL.
  */
-extern te_errno procd_ts_run_case(procd_ts_ctx *ctx, const char *script,
-                                   const char *arg1, const char *arg2,
-                                   int *exit_code, te_string *output);
+extern te_errno procd_ts_run(procd_ts_ctx *ctx, int *exit_code,
+                             te_string *output, ...);
+
+/** Make sure ubusd answers on PROCD_TS_UBUS_SOCK; start it as a job if not. */
+extern te_errno procd_ts_ubus_ensure(procd_ts_ctx *ctx);
+
+/** Create an OCI bundle skeleton (rootfs with busybox) on the agent. */
+extern te_errno procd_ts_bundle_create(procd_ts_ctx *ctx, const char *tag,
+                                       procd_ts_bundle *b);
+
+/**
+ * Write config.json of the bundle.
+ *
+ * @param shell_cmd   command line for busybox sh -c (no double quotes)
+ * @param mount_json  one JSON mount object, added after the proc mount
+ */
+extern te_errno procd_ts_bundle_config(procd_ts_ctx *ctx,
+                                       const procd_ts_bundle *b,
+                                       const char *shell_cmd,
+                                       const char *mount_json);
+
+/** Remove the bundle scratch directory. */
+extern void procd_ts_bundle_destroy(procd_ts_ctx *ctx,
+                                    const procd_ts_bundle *b);
+
+/**
+ * Run ujail.<build> over the bundle: start the ujail job, wait until it
+ * registers the container on ubus, call "start", and collect the jail
+ * output into @p log until @p marker shows up or @p wait_ms passes.
+ */
+extern te_errno procd_ts_container_run(procd_ts_ctx *ctx, const char *build,
+                                       const procd_ts_bundle *b,
+                                       const char *marker, int wait_ms,
+                                       te_string *log);
 
 /** Get the integer value of the line "key=value" in @p out. */
 extern te_bool procd_ts_kv_int(const char *out, const char *key, long *val);

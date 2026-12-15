@@ -59,7 +59,7 @@
         </iter>
       </test>
       <test name="mounts" type="package">
-        <objective>Bind mount flags under ujail</objective>
+        <objective>ujail mounts under abuse</objective>
         <notes />
         <iter result="PASSED">
           <notes />
@@ -77,6 +77,28 @@
               <notes />
               <results><result value="FAILED">
                 <verdict>the bind option dropped the requested read-only flag; the container wrote into the host directory</verdict>
+              </result></results>
+            </iter>
+          </test>
+          <test name="recursive_ro" type="script">
+            <objective>Run ujail over an rbind and ro mount with a nested mount (A/B)</objective>
+            <notes />
+            <iter result="PASSED"><arg name="build">fixed</arg><notes /></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg>
+              <notes />
+              <results><result value="FAILED">
+                <verdict>a mount nested in a recursive read-only bind stayed writable inside the jail</verdict>
+              </result></results>
+            </iter>
+          </test>
+          <test name="symlink_target" type="script">
+            <objective>Run ujail over a bundle with a symlink in the mount target path (A/B)</objective>
+            <notes />
+            <iter result="PASSED"><arg name="build">fixed</arg><notes /></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg>
+              <notes />
+              <results><result value="FAILED">
+                <verdict>ujail followed a symlink in the container root and created the mount target on the host</verdict>
               </result></results>
             </iter>
           </test>

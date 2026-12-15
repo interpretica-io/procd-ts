@@ -1,6 +1,6 @@
 <?xml version="1.0" ?>
 <package version="1.0">
-    <description>ujail bind mount flags, A/B against the unpatched build</description>
+    <description>ujail mounts under abuse, A/B against the unpatched build</description>
     <!-- @page procd-mounts Bind mount flags
           @objective Run the real ujail over an OCI bundle and check that a
           bind mount keeps the read-only, nosuid, nodev and noexec flags
@@ -20,7 +20,7 @@
     <session track_conf="silent">
         <prologue>
             <script name="prologue">
-                <objective>Check the ujail builds, ubus and sudo. @md</objective>
+                <objective>Check the ujail builds, ubus and root on the agent. @md</objective>
             </script>
         </prologue>
         <epilogue>
@@ -45,6 +45,37 @@
             <arg name="mcase">
                 <value>flags_last</value>
                 <value>flags_first</value>
+            </arg>
+        </run>
+        <!-- @page procd-mounts-recursive_ro Recursive read-only bind
+              @objective Check that rbind with ro covers nested mounts. -->
+        <run name="recursive_ro">
+            <script name="recursive_ro">
+                <objective>
+                    Run ujail over an OCI bundle with an rbind and ro mount
+                    and check that a mount nested in the source is read-only.
+                    @md
+                </objective>
+            </script>
+            <arg name="build">
+                <value>fixed</value>
+                <value>vuln</value>
+            </arg>
+        </run>
+        <!-- @page procd-mounts-symlink_target Mount target behind a symlink
+              @objective Check that a mount target stays inside the jail. -->
+        <run name="symlink_target">
+            <script name="symlink_target">
+                <objective>
+                    Run ujail over an OCI bundle whose root holds a symlink to
+                    a host directory and check that the mount target is not
+                    created on the host.
+                    @md
+                </objective>
+            </script>
+            <arg name="build">
+                <value>fixed</value>
+                <value>vuln</value>
             </arg>
         </run>
     </session>

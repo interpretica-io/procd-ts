@@ -1,5 +1,6 @@
 # Copyright (C) 2025-2026 Interpretica Unipessoal Lda
-tests = [ 'prologue', 'epilogue', 'bind_flags' ]
+tests = [ 'prologue', 'epilogue', 'bind_flags', 'recursive_ro',
+          'symlink_target' ]
 foreach test : tests
     test_exe = test
     test_c = test + '.c'

@@ -4,7 +4,7 @@ A [Test Environment](https://github.com/interpretica-io/test-environment)
 robustness and security suite for OpenWrt
 [procd](https://git.openwrt.org/project/procd.git)'s process jail, `ujail`.
 
-It regresses three defects in `ujail`, each against the unpatched build as a
+It regresses five defects in `ujail`, each against the unpatched build as a
 known-bad control:
 
 1. **Seccomp allowlist bypass.** A rule whose syscall names are all unknown on
@@ -19,6 +19,13 @@ known-bad control:
 3. **Bind mount flags dropped.** `parseOCImountopts` sets the mount flags to
    `MS_BIND` when it reads the `bind` option, dropping any `ro`, `nosuid`,
    `nodev` or `noexec` listed before it.
+4. **Recursive read-only bind is not recursive.** A mount with `rbind` and
+   `ro` becomes read-only at the top only. A mount nested in the bind source
+   stays writable inside the jail.
+5. **Mount target created outside the jail.** `ujail` makes a mount target
+   directory with `mkdir_p`, which follows symlinks. A symlink in the container
+   root sends the `mkdir` to a host path, where `ujail` creates root owned
+   directories.
 
 ## Groups
 
@@ -27,11 +34,20 @@ known-bad control:
   Scenarios: `bypass_args`, `assert_abort`, `no_action`, `default_only`, and
   the `known_name` control. Expected on the unpatched build: the first four
   fail, `known_name` passes. All pass on the patched build.
-- **mounts** runs the real `ujail` over an OCI bundle through `ubus` and checks
-  that a bind mount keeps the read-only, nosuid, nodev and noexec flags set
-  before the `bind` option. The container tries to write into a host directory
-  that the options asked to be read-only. Cases: `flags_last` (the bug) and the
-  `flags_first` control.
+- **mounts** runs the real `ujail` over an OCI bundle through `ubus`.
+  - `bind_flags` checks that a bind mount keeps the read-only, nosuid, nodev
+    and noexec flags set before the `bind` option. The container tries to
+    write into a host directory that the options asked to be read-only. Cases:
+    `flags_last` (the bug) and the `flags_first` control.
+  - `recursive_ro` binds a directory that holds a nested tmpfs with `rbind` and
+    `ro`. The container tries to write into the nested mount.
+  - `symlink_target` puts a symlink to a host directory into the container
+    root and mounts through it. The test checks the host directory.
+
+The tests are C orchestrators. Every action on the target goes through the
+Test Agent: directories, symlinks and file checks are RPC calls, `config.json`
+is written with `tapi_file`, and `ubusd`, `ujail`, `ubus`, `mount` and the
+seccomp probe run as `tapi_job` jobs. There are no per-case shell scripts.
 
 Expected-fail iterations are recorded in `conf/trc.xml`, so the unpatched build
 reports known issues, not regressions.
@@ -45,9 +61,8 @@ with `harness/build-live.sh`:
 harness/build-live.sh <procd-src> [prefix] [out]
 ```
 
-- `<procd-src>` — a procd checkout on branch
-  `fix/seccomp-rule-without-known-syscall`; `vuln` is the series base
-  (`HEAD~3`), `fixed` is `HEAD`.
+- `<procd-src>` — a procd checkout whose `HEAD` holds every fix under test;
+  `vuln` is the merge base of `HEAD` with `master`, `fixed` is `HEAD`.
 - `prefix` — a libubox/ubus/json-c install prefix (default
   `$HOME/aob/netifd-live/prefix`).
 - `out` — where the binaries land (default `$HOME/aob/procd-ts/live`), exported
@@ -56,7 +71,8 @@ harness/build-live.sh <procd-src> [prefix] [out]
 It produces `ujail.vuln`, `ujail.fixed`, `seccomp_probe.vuln`,
 `seccomp_probe.fixed`, and copies `ubusd`/`ubus`. The seccomp group needs an
 architecture the probe knows an arch-unknown syscall name for (x86_64 or
-aarch64); elsewhere it skips. The mounts group needs password-less `sudo`.
+aarch64); elsewhere it skips. The mounts group needs the Test Agent to run as root
+(`TE_IUT_TA_SUDO=true` in `conf/env.localhost`).
 
 ## Run
 
@@ -71,7 +87,8 @@ or natively:
 ```
 
 Environment overrides: `PROCD_TS_BUILD` (binaries), `PROCD_TS_LIVE` (the
-libubox/ubus prefix), `PROCD_TS_HARNESS` (the harness directory).
+libubox/ubus prefix).
 
-The fix is on branch `fix/seccomp-rule-without-known-syscall` of a procd
-checkout. It is not yet submitted upstream.
+The fixes are on branches `fix/seccomp-rule-handling`, `fix/bind-mount-flags`
+and `fix/mount-target-hardening` of a procd checkout. They are not yet
+submitted upstream.
