@@ -115,10 +115,15 @@ libubox/ubus prefix).
 
 ## Fixes
 
-The fixes for defects 1 to 3 are on the branches `fix/seccomp-rule-handling`
-and `fix/bind-mount-flags` of <https://github.com/interpretica-io/procd>.
-The fixes for defects 4 and 5 are not published yet. Without them the
-`fixed` iterations of `recursive_ro` and `symlink_target` fail.
+The fixes are on branches of <https://github.com/interpretica-io/procd>:
+
+- defects 1 and 2: `fix/seccomp-rule-handling`;
+- defect 3: `fix/bind-mount-flags`;
+- defects 4 and 5: `fix/mount-target-symlinks`.
+
+The fix for defect 5 covers the mounts that `do_mount()` makes. It does not
+change the mounts from a file descriptor, the ID mapped mounts and the `/dev`
+mount.
 
 The native run is the tested path. The Docker run was not tested after the
 seccomp probe moved into the agent.
