@@ -24,6 +24,9 @@ int
 main(int argc, char **argv)
 {
     const char      *build;
+    const char      *link;
+    bool             inside;
+    bool             seen;
     procd_ts_ctx     ctx = {.factory = NULL};
     procd_ts_bundle  bundle = {.work = ""};
     te_string        log = TE_STRING_INIT;
@@ -37,22 +40,42 @@ main(int argc, char **argv)
     TEST_GET_STRING_PARAM(build);
     if (strcmp(build, "fixed") != 0 && strcmp(build, "vuln") != 0)
         TEST_FAIL("unknown build '%s'", build);
+    TEST_GET_STRING_PARAM(link);
+    if (strcmp(link, "host") != 0 && strcmp(link, "inside") != 0)
+        TEST_FAIL("unknown link '%s'", link);
+    inside = (strcmp(link, "inside") == 0);
 
     TEST_STEP("Initialise the agent context");
     CHECK_RC(procd_ts_ctx_init(&ctx));
 
-    TEST_STEP("Build the OCI bundle: rootfs/opt is a symlink to a host dir");
+    TEST_STEP("Build the OCI bundle: rootfs/opt is a symlink (%s)", link);
     CHECK_RC(procd_ts_bundle_create(&ctx, "sym", &bundle));
     TE_SPRINTF(mark, "%s/hostmark", bundle.work);
     rpc_mkdirp(ctx.rpcs, mark, 0755);
     TE_SPRINTF(path, "%s/opt", bundle.rootfs);
-    rpc_symlink(ctx.rpcs, mark, path);
-    TE_SPRINTF(path, "%s/src", bundle.work);
+    if (inside)
+    {
+        char real[640];
+
+        /* an absolute link: it names a directory of the container root */
+        TE_SPRINTF(real, "%s/real", bundle.rootfs);
+        rpc_mkdirp(ctx.rpcs, real, 0755);
+        rpc_symlink(ctx.rpcs, "/real", path);
+    }
+    else
+    {
+        rpc_symlink(ctx.rpcs, mark, path);
+    }
+    TE_SPRINTF(path, "%s/src/seen", bundle.work);
     rpc_mkdirp(ctx.rpcs, path, 0755);
+    TE_SPRINTF(path, "%s/src", bundle.work);
     te_string_append(&mount,
                      "{\"destination\":\"/opt/app/data\",\"type\":\"bind\","
                      "\"source\":\"%s\",\"options\":[\"bind\"]}", path);
-    CHECK_RC(procd_ts_bundle_config(&ctx, &bundle, "echo PROCDTS_RAN=1",
+    CHECK_RC(procd_ts_bundle_config(&ctx, &bundle,
+                                    "[ -d /opt/app/data/seen ] && "
+                                    "echo PROCDTS_RAN=seen || "
+                                    "echo PROCDTS_RAN=missing",
                                     mount.ptr));
 
     TEST_STEP("Run ujail (%s) over the bundle", build);
@@ -63,6 +86,10 @@ main(int argc, char **argv)
     TE_SPRINTF(path, "%s/app", mark);
     RPC_AWAIT_ERROR(ctx.rpcs);
     escaped = (rpc_access(ctx.rpcs, path, RPC_F_OK) == 0);
+
+    seen = (log.ptr != NULL && strstr(log.ptr, "PROCDTS_RAN=seen") != NULL);
+    RING("the container %s the mount through the symlink",
+         seen ? "saw" : "did not see");
 
     TEST_STEP("Chart the outcome");
     procd_ts_chart_point("procd-mounts", TE_MI_MEAS_UNITLESS_VALUE,
@@ -75,6 +102,9 @@ main(int argc, char **argv)
     if (escaped)
         TEST_VERDICT("ujail followed a symlink in the container root and "
                      "created the mount target on the host");
+    if (inside && !seen)
+        TEST_VERDICT("a mount through a symlink that stays in the container "
+                     "root did not appear in the container");
 
     TEST_SUCCESS;
 

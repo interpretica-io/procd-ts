@@ -94,11 +94,17 @@
           <test name="symlink_target" type="script">
             <objective>Run ujail over a bundle with a symlink in the mount target path (A/B)</objective>
             <notes />
-            <iter result="PASSED"><arg name="build">fixed</arg><notes /></iter>
-            <iter result="FAILED"><arg name="build">vuln</arg>
+            <iter result="PASSED"><arg name="build">fixed</arg><arg name="link" /><notes /></iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="link">host</arg>
               <notes />
               <results><result value="FAILED">
                 <verdict>ujail followed a symlink in the container root and created the mount target on the host</verdict>
+              </result></results>
+            </iter>
+            <iter result="FAILED"><arg name="build">vuln</arg><arg name="link">inside</arg>
+              <notes />
+              <results><result value="FAILED">
+                <verdict>a mount through a symlink that stays in the container root did not appear in the container</verdict>
               </result></results>
             </iter>
           </test>

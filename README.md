@@ -44,8 +44,10 @@ known-bad control:
     `flags_last` (the bug) and the `flags_first` control.
   - `recursive_ro` binds a directory that holds a nested tmpfs with `rbind` and
     `ro`. The container tries to write into the nested mount.
-  - `symlink_target` puts a symlink to a host directory into the container
-    root and mounts through it. The test checks the host directory.
+  - `symlink_target` puts a symlink into the container root and mounts
+    through it. With a link to a host directory (`host`) the test checks that
+    nothing is created on the host. With a link that stays in the container
+    root (`inside`) the test checks that the container sees the mount.
 
 The tests are C orchestrators. Every action on the target goes through the
 Test Agent: directories, symlinks and file checks are RPC calls, `config.json`
@@ -101,7 +103,7 @@ The Builder builds the agent on that host over SSH and starts it there as
 root. Run `harness/build-live.sh` on the host first. `conf/env.falcon` holds
 the host name, the SSH user and the paths on the host; override them with
 `PROCD_TS_REMOTE_HOST`, `PROCD_TS_REMOTE_USER`, `PROCD_TS_REMOTE_BUILD` and
-`PROCD_TS_REMOTE_LIVE`. The same 24 iterations run on both architectures with
+`PROCD_TS_REMOTE_LIVE`. The same 26 iterations run on both architectures with
 the same expected results.
 
 The mounts group needs a statically linked `/usr/bin/busybox` on the agent

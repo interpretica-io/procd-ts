@@ -36,7 +36,7 @@ build_ujail() {
               -DCMAKE_C_FLAGS="-I$PREFIX/include" \
               -DCMAKE_EXE_LINKER_FLAGS="-L$PREFIX/lib -Wl,-rpath,$PREFIX/lib" \
               -DJAIL_SUPPORT=1 -DSECCOMP_SUPPORT=1 >/dev/null 2>&1
-      make -j"$(nproc)" ujail >/dev/null 2>&1 )
+      make -j"$(nproc)" ujail >"$OUT/make-$tag.log" 2>&1 ) || { grep -E "error" -A3 "$OUT/make-$tag.log" >&2; exit 2; }
     cp "$wt/ujail" "$OUT/ujail.$tag"
     # The agent RPC library links both builds of the generator, so compile
     # jail/seccomp-oci.c (it needs the generated syscall-names.h of this

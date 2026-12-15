@@ -67,15 +67,21 @@
         <run name="symlink_target">
             <script name="symlink_target">
                 <objective>
-                    Run ujail over an OCI bundle whose root holds a symlink to
-                    a host directory and check that the mount target is not
-                    created on the host.
+                    Run ujail over an OCI bundle whose root holds a symlink
+                    in the mount target path. With a link to a host directory
+                    check that the mount target is not created on the host.
+                    With a link that stays in the container root check that
+                    the container sees the mount.
                     @md
                 </objective>
             </script>
             <arg name="build">
                 <value>fixed</value>
                 <value>vuln</value>
+            </arg>
+            <arg name="link">
+                <value>host</value>
+                <value>inside</value>
             </arg>
         </run>
     </session>
