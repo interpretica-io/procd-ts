@@ -111,6 +111,12 @@ otherwise.
 Environment overrides: `PROCD_TS_BUILD` (binaries), `PROCD_TS_LIVE` (the
 libubox/ubus prefix).
 
-The fixes are on branches `fix/seccomp-rule-handling`, `fix/bind-mount-flags`
-and `fix/mount-target-hardening` of a procd checkout. They are not yet
-submitted upstream.
+## Fixes
+
+The fixes for defects 1 to 3 are on the branches `fix/seccomp-rule-handling`
+and `fix/bind-mount-flags` of <https://github.com/interpretica-io/procd>.
+The fixes for defects 4 and 5 are not published yet. Without them the
+`fixed` iterations of `recursive_ro` and `symlink_target` fail.
+
+The native run is the tested path. The Docker run was not tested after the
+seccomp probe moved into the agent.
