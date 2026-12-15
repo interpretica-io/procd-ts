@@ -112,6 +112,28 @@ extern te_errno procd_ts_container_run(procd_ts_ctx *ctx, const char *build,
                                        const char *marker, int wait_ms,
                                        te_string *log);
 
+/** Result of the procd_seccomp_probe RPC. */
+typedef struct procd_ts_seccomp_res {
+    te_bool      unsupported;   /**< no arch-unknown syscall for the arch   */
+    te_bool      crashed;       /**< the generator killed its process       */
+    int          signo;         /**< the signal, when crashed               */
+    te_bool      parse_ok;      /**< the generator returned a filter        */
+    unsigned int filter_len;    /**< filter length in instructions          */
+    te_bool      probed;        /**< the filter was installed and probed    */
+    te_bool      match_allowed; /**< probe with the matching argument ran   */
+    te_bool      miss_denied;   /**< probe with another argument was denied */
+    char         arch[16];      /**< architecture of the agent              */
+} procd_ts_seccomp_res;
+
+/**
+ * Compile the OCI seccomp profile of @p scenario with ujail's generator of
+ * @p build ("vuln" or "fixed") on the agent, install the filter and probe it.
+ */
+extern te_errno rpc_procd_seccomp_probe(rcf_rpc_server *rpcs,
+                                        const char *build,
+                                        const char *scenario,
+                                        procd_ts_seccomp_res *res);
+
 /** Get the integer value of the line "key=value" in @p out. */
 extern te_bool procd_ts_kv_int(const char *out, const char *key, long *val);
 

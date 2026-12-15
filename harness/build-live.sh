@@ -1,6 +1,8 @@
 #!/bin/bash
-# Build the procd-ts live stack: ujail (vuln + fixed) and the seccomp probe
-# harness (vuln + fixed), against a prebuilt libubox/ubus/json-c prefix.
+# Build the procd-ts live stack against a prebuilt libubox/ubus/json-c prefix:
+# ujail (vuln + fixed), and the seccomp generator of both builds as static
+# libraries for the agent RPC library. Run it before the suite: the Test
+# Agent links those libraries.
 #
 #   build-live.sh <procd-src> [prefix] [out]
 #
@@ -11,8 +13,7 @@
 #              (default $HOME/aob/procd-ts/live)
 #
 # "vuln" is the merge base of HEAD with master (PROCD_TS_BASE_REF to change
-# it), "fixed" is HEAD. The probe links the matching jail/seccomp-oci.c, so it
-# runs the real generator.
+# it), "fixed" is HEAD.
 set -e
 
 SRC="${1:?usage: build-live.sh <procd-src> [prefix] [out]}"
@@ -37,13 +38,20 @@ build_ujail() {
               -DJAIL_SUPPORT=1 -DSECCOMP_SUPPORT=1 >/dev/null 2>&1
       make -j"$(nproc)" ujail >/dev/null 2>&1 )
     cp "$wt/ujail" "$OUT/ujail.$tag"
-    # the seccomp probe needs the generated syscall-names.h from this tree
-    cc -O1 -g -DSECCOMP_SUPPORT -fsanitize=address,undefined \
-       -I"$wt/jail" -I"$wt" -I"$PREFIX/include" \
-       "$(dirname "$(readlink -f "$0")")/seccomp_probe.c" \
-       "$wt/jail/seccomp-oci.c" \
-       -L"$PREFIX/lib" -Wl,-rpath,"$PREFIX/lib" \
-       -lblobmsg_json -lubox -ljson-c -o "$OUT/seccomp_probe.$tag"
+    # The agent RPC library links both builds of the generator, so compile
+    # jail/seccomp-oci.c (it needs the generated syscall-names.h of this
+    # tree), rename its entry point and the debug variable it reads, and
+    # hide every other symbol it defines.
+    cc -O1 -g -fPIC -DSECCOMP_SUPPORT -I"$wt/jail" -I"$wt" \
+       -I"$PREFIX/include" -c "$wt/jail/seccomp-oci.c" \
+       -o "$OUT/seccomp-oci.$tag.o"
+    objcopy --redefine-sym parseOCIlinuxseccomp=procd_ts_parse_seccomp_$tag \
+            --redefine-sym debug=procd_ts_jail_debug \
+            --keep-global-symbol=procd_ts_parse_seccomp_$tag \
+            "$OUT/seccomp-oci.$tag.o"
+    rm -f "$OUT/libprocd_seccomp_$tag.a"
+    ar rcs "$OUT/libprocd_seccomp_$tag.a" "$OUT/seccomp-oci.$tag.o"
+    rm -f "$OUT/seccomp-oci.$tag.o"
     git -C "$SRC" worktree remove --force "$wt" 2>/dev/null || true
 }
 
@@ -54,5 +62,16 @@ build_ujail "$HEAD" fixed
 cp "$PREFIX/sbin/ubusd" "$OUT/ubusd"
 cp "$PREFIX/bin/ubus" "$OUT/ubus"
 
+# pkg-config module for the agent RPC library (agent/rpcs_procd)
+mkdir -p "$OUT/pkgconfig"
+cat > "$OUT/pkgconfig/procd_ts_seccomp.pc" <<EOF
+Name: procd_ts_seccomp
+Description: ujail seccomp generator, unpatched and patched, for procd-ts
+Version: 1
+Cflags: -I$PREFIX/include
+Libs: -L$OUT -lprocd_seccomp_vuln -lprocd_seccomp_fixed -L$PREFIX/lib -Wl,-rpath,$PREFIX/lib -lblobmsg_json -lubox -ljson-c
+EOF
+rm -f "$OUT"/seccomp_probe.*
+
 echo "built in $OUT:"
-ls -1 "$OUT" | grep -E 'ujail|seccomp_probe|ubus'
+ls -1 "$OUT" | grep -E 'ujail|seccomp|ubus|pkgconfig'

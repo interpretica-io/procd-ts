@@ -2,6 +2,9 @@
 RUNDIR="$(pwd -P)"
 export TS_TOPDIR="$(cd "$(dirname "$(which "$0")")"/.. ; pwd -P)"
 export TE_TS_PROCD=${TS_TOPDIR}/procd-ts
+# Where harness/build-live.sh put the ujail builds and the seccomp generator
+# libraries. scripts/pkg-config-procd reads it during the agent build.
+export PROCD_TS_BUILD="${PROCD_TS_BUILD:-$HOME/aob/procd-ts/live}"
 
 function show_usage() {
     echo "Usage:"

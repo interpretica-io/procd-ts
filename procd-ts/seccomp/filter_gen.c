@@ -34,21 +34,12 @@
 int
 main(int argc, char **argv)
 {
-    const char   *build;
-    const char   *scenario;
-    procd_ts_ctx  ctx = {.factory = NULL};
-    te_string     out = TE_STRING_INIT;
-    const char   *probe_env[] = {
-        "ASAN_OPTIONS=abort_on_error=1:detect_leaks=0:print_summary=0",
-        "UBSAN_OPTIONS=halt_on_error=1", NULL };
-    char          binname[32];
-    char          probe[384];
-    char          arch[16] = "";
-    char          parse[16] = "";
-    int           code = -1;
-    long          done = 0, unsupported = 0, leaked = 0, ctl_denied = 0;
-    long          dflt = 0;
-    te_bool       crashed;
+    const char           *build;
+    const char           *scenario;
+    procd_ts_ctx          ctx = {.factory = NULL};
+    procd_ts_seccomp_res  res;
+    te_bool               crashed;
+    te_bool               leaked;
 
     TEST_START;
     TEST_STEP("Parse parameters");
@@ -60,26 +51,19 @@ main(int argc, char **argv)
     TEST_STEP("Initialise the agent context");
     CHECK_RC(procd_ts_ctx_init(&ctx));
 
-    TEST_STEP("Compile the '%s' profile with the %s generator", scenario, build);
-    TE_SPRINTF(binname, "seccomp_probe.%s", build);
-    procd_ts_bin(&ctx, binname, probe, sizeof(probe));
-    CHECK_RC(procd_ts_run_wait(&ctx, (const char *[]){ probe, scenario, NULL },
-                               probe_env, -1, &code, &out));
-    RING("probe exit code %d, output:\n%s", code, out.ptr);
+    TEST_STEP("Compile the '%s' profile with the %s generator on the agent",
+              scenario, build);
+    CHECK_RC(rpc_procd_seccomp_probe(ctx.rpcs, build, scenario, &res));
+    if (res.unsupported)
+        TEST_SKIP("the seccomp probe has no arch-unknown syscall for %s",
+                  res.arch);
 
-    (void)procd_ts_kv_str(out.ptr, "arch", arch, sizeof(arch));
-    (void)procd_ts_kv_int(out.ptr, "unsupported", &unsupported);
-    if (unsupported == 1)
-        TEST_SKIP("the seccomp probe has no arch-unknown syscall for %s", arch);
-
-    (void)procd_ts_kv_int(out.ptr, "done", &done);
-    (void)procd_ts_kv_str(out.ptr, "parse", parse, sizeof(parse));
-    (void)procd_ts_kv_int(out.ptr, "leaked_allowed", &leaked);
-    (void)procd_ts_kv_int(out.ptr, "control_denied", &ctl_denied);
-    (void)procd_ts_kv_int(out.ptr, "default_allows", &dflt);
-
-    /* the harness prints done=1 last; a generator crash kills it first */
-    crashed = (done != 1);
+    crashed = res.crashed;
+    leaked = res.match_allowed;
+    if (crashed)
+        RING("the generator process died with signal %d", res.signo);
+    else if (res.parse_ok && !res.probed)
+        TEST_FAIL("the filter was compiled but could not be installed");
 
     TEST_STEP("Chart the outcome");
     procd_ts_chart_point("procd-seccomp", TE_MI_MEAS_UNITLESS_VALUE,
@@ -98,8 +82,8 @@ main(int argc, char **argv)
         if (crashed)
             TEST_VERDICT("the seccomp generator crashed on an arch-unknown "
                          "rule with arguments");
-        if (!ctl_denied)
-            TEST_FAIL("the harness control syscall was not denied; the probe "
+        if (!res.miss_denied)
+            TEST_FAIL("the control syscall was not denied; the probe "
                       "cannot tell allow from deny");
         if (leaked)
             TEST_VERDICT("an arch-unknown seccomp rule let a denied syscall "
@@ -123,7 +107,7 @@ main(int argc, char **argv)
         if (crashed)
             TEST_VERDICT("the seccomp generator crashed on a rule without an "
                          "action");
-        if (strcmp(parse, "fail") != 0)
+        if (res.parse_ok)
             TEST_VERDICT("the seccomp generator accepted a rule without an "
                          "action");
     }
@@ -132,10 +116,10 @@ main(int argc, char **argv)
         if (crashed)
             TEST_VERDICT("the seccomp generator crashed on a default-only "
                          "profile");
-        if (strcmp(parse, "ok") != 0)
+        if (!res.parse_ok)
             TEST_VERDICT("the seccomp generator rejected a valid default-only "
                          "profile");
-        if (!dflt)
+        if (!res.match_allowed)
             TEST_VERDICT("the default-only profile did not apply its default "
                          "action");
     }
@@ -147,7 +131,6 @@ main(int argc, char **argv)
     TEST_SUCCESS;
 
 cleanup:
-    te_string_free(&out);
     procd_ts_ctx_fini(&ctx);
     TEST_END;
 }

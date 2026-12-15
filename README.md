@@ -29,8 +29,11 @@ known-bad control:
 
 ## Groups
 
-- **seccomp** compiles OCI seccomp profiles with `ujail`'s own generator,
-  installs the filter with the real `seccomp()` syscall, and probes it.
+- **seccomp** calls the `procd_seccomp_probe` RPC of the suite's agent
+  library (`agent/rpcs_procd`). In the RPC server of the Test Agent it
+  compiles an OCI seccomp profile with `ujail`'s own generator, installs the
+  filter with the real seccomp syscall, and probes it. The generator runs in
+  a forked child, so a crash is a result of the call (`crashed`, `signo`).
   Scenarios: `bypass_args`, `assert_abort`, `no_action`, `default_only`, and
   the `known_name` control. Expected on the unpatched build: the first four
   fail, `known_name` passes. All pass on the patched build.
@@ -46,8 +49,8 @@ known-bad control:
 
 The tests are C orchestrators. Every action on the target goes through the
 Test Agent: directories, symlinks and file checks are RPC calls, `config.json`
-is written with `tapi_file`, and `ubusd`, `ujail`, `ubus`, `mount` and the
-seccomp probe run as `tapi_job` jobs. There are no per-case shell scripts.
+is written with `tapi_file`, `ubusd`, `ujail`, `ubus` and `mount` run as `tapi_job` jobs, and
+the seccomp probe is an RPC function in the agent. There are no per-case shell scripts.
 
 Expected-fail iterations are recorded in `conf/trc.xml`, so the unpatched build
 reports known issues, not regressions.
@@ -68,8 +71,10 @@ harness/build-live.sh <procd-src> [prefix] [out]
 - `out` — where the binaries land (default `$HOME/aob/procd-ts/live`), exported
   to the suite as `PROCD_TS_BUILD`.
 
-It produces `ujail.vuln`, `ujail.fixed`, `seccomp_probe.vuln`,
-`seccomp_probe.fixed`, and copies `ubusd`/`ubus`. The seccomp group needs an
+It produces `ujail.vuln`, `ujail.fixed`, copies `ubusd`/`ubus`, and builds
+`jail/seccomp-oci.c` of both builds as `libprocd_seccomp_vuln.a` and
+`libprocd_seccomp_fixed.a` with a `procd_ts_seccomp` pkg-config module. The
+Test Agent links those libraries, so run the script before the suite. The seccomp group needs an
 architecture the probe knows an arch-unknown syscall name for (x86_64 or
 aarch64); elsewhere it skips. The mounts group needs the Test Agent to run as root
 (`TE_IUT_TA_SUDO=true` in `conf/env.localhost`).

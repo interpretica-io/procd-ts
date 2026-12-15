@@ -1,36 +1,31 @@
 /* Copyright (C) 2025-2026 Interpretica Unipessoal Lda
  * SPDX-License-Identifier: Apache-2.0 */
 /** @file
- * @brief Seccomp group prologue: check on the agent that the builds are in place.
+ * @brief Seccomp group prologue: check that the agent carries the seccomp
+ *        probe RPC and that it works on a plain profile.
  */
 #define TE_TEST_NAME "seccomp/prologue"
 #include <stdlib.h>
 #include "te_config.h"
 #include "tapi_test.h"
-#include "tapi_rpc_unistd.h"
 #include "procd_ts.h"
 
 int
 main(int argc, char **argv)
 {
-    const char   *names[] = { "seccomp_probe.vuln", "seccomp_probe.fixed" };
-    procd_ts_ctx  ctx = {.factory = NULL};
-    char          path[384];
-    size_t        i;
+    procd_ts_ctx          ctx = {.factory = NULL};
+    procd_ts_seccomp_res  res;
 
     TEST_START;
     TEST_STEP("Initialise the agent context");
     CHECK_RC(procd_ts_ctx_init(&ctx));
 
-    TEST_STEP("Check the binaries on the agent");
-    for (i = 0; i < TE_ARRAY_LEN(names); i++)
-    {
-        procd_ts_bin(&ctx, names[i], path, sizeof(path));
-        RPC_AWAIT_ERROR(ctx.rpcs);
-        if (rpc_access(ctx.rpcs, path, RPC_X_OK) != 0)
-            TEST_SKIP("%s is missing: build it with harness/build-live.sh",
-                      path);
-    }
+    TEST_STEP("Probe a known-name profile with the patched generator");
+    CHECK_RC(rpc_procd_seccomp_probe(ctx.rpcs, "fixed", "known_name", &res));
+    if (res.unsupported)
+        TEST_SKIP("the seccomp probe does not support %s", res.arch);
+    if (res.crashed || !res.parse_ok || !res.probed)
+        TEST_FAIL("the seccomp probe does not work on the agent");
 
     TEST_SUCCESS;
 
