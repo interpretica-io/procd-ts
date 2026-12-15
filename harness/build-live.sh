@@ -71,7 +71,16 @@ Version: 1
 Cflags: -I$PREFIX/include
 Libs: -L$OUT -lprocd_seccomp_vuln -lprocd_seccomp_fixed -L$PREFIX/lib -Wl,-rpath,$PREFIX/lib -lblobmsg_json -lubox -ljson-c
 EOF
+# The Builder runs the agent build with an empty PKG_CONFIG_PATH, so give it
+# a pkg-config that knows this directory (see PKG_CONFIG in conf/builder.conf)
+cat > "$OUT/pkg-config-procd" <<EOF
+#!/bin/sh
+PKG_CONFIG_PATH="$OUT/pkgconfig\${PKG_CONFIG_PATH:+:\$PKG_CONFIG_PATH}"
+export PKG_CONFIG_PATH
+exec pkg-config "\$@"
+EOF
+chmod +x "$OUT/pkg-config-procd"
 rm -f "$OUT"/seccomp_probe.*
 
 echo "built in $OUT:"
-ls -1 "$OUT" | grep -E 'ujail|seccomp|ubus|pkgconfig'
+ls -1 "$OUT" | grep -E 'ujail|seccomp|ubus|pkg'

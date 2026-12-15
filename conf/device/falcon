@@ -1,0 +1,4 @@
+--export=TE_DEVICE_TYPE=falcon
+
+--trc-tag=falcon
+--trc-tag=aarch64

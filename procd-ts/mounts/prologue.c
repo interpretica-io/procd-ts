@@ -17,6 +17,7 @@ main(int argc, char **argv)
     procd_ts_ctx  ctx = {.factory = NULL};
     char          path[384];
     size_t        i;
+    int           code = -1;
 
     TEST_START;
     TEST_STEP("Initialise the agent context");
@@ -35,6 +36,13 @@ main(int argc, char **argv)
     TEST_STEP("Check that the agent runs as root");
     if (rpc_geteuid(ctx.rpcs) != 0)
         TEST_SKIP("the Test Agent does not run as root (TE_IUT_TA_SUDO)");
+
+    TEST_STEP("Check that busybox is static: the container root has no libc");
+    CHECK_RC(procd_ts_run(&ctx, &code, NULL, "/usr/bin/ldd",
+                          PROCD_TS_BUSYBOX, NULL));
+    if (code == 0)
+        TEST_SKIP("%s is dynamically linked: install a static busybox",
+                  PROCD_TS_BUSYBOX);
 
     TEST_SUCCESS;
 

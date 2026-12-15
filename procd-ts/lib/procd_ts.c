@@ -31,7 +31,6 @@
 #define PROCD_TS_MAX_ARGS 15
 #define PROCD_TS_POLL_MS 200
 #define PROCD_TS_UBUS_DIR "/var/run/ubus"
-#define PROCD_TS_BUSYBOX "/usr/bin/busybox"
 
 static const char *
 conf_dir(const char *var, const char *dflt)

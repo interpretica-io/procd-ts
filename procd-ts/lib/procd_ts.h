@@ -34,6 +34,9 @@ typedef struct procd_ts_ctx {
 /** ubus socket that ujail connects to (the compiled-in default). */
 #define PROCD_TS_UBUS_SOCK "/var/run/ubus/ubus.sock"
 
+/** busybox for the container root; it must be statically linked. */
+#define PROCD_TS_BUSYBOX "/usr/bin/busybox"
+
 /** An OCI bundle on the agent. */
 typedef struct procd_ts_bundle {
     char work[256];    /**< scratch directory of the test       */

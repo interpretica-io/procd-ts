@@ -91,6 +91,23 @@ or natively:
 ./scripts/run.sh guess --cfg=localhost
 ```
 
+To run the suite on an aarch64 Test Agent, use the `falcon` configuration:
+
+```
+./scripts/run.sh guess --cfg=falcon
+```
+
+The Builder builds the agent on that host over SSH and starts it there as
+root. Run `harness/build-live.sh` on the host first. `conf/env.falcon` holds
+the host name, the SSH user and the paths on the host; override them with
+`PROCD_TS_REMOTE_HOST`, `PROCD_TS_REMOTE_USER`, `PROCD_TS_REMOTE_BUILD` and
+`PROCD_TS_REMOTE_LIVE`. The same 24 iterations run on both architectures with
+the same expected results.
+
+The mounts group needs a statically linked `/usr/bin/busybox` on the agent
+host: the container root has no libc. The group prologue skips the group
+otherwise.
+
 Environment overrides: `PROCD_TS_BUILD` (binaries), `PROCD_TS_LIVE` (the
 libubox/ubus prefix).
 
